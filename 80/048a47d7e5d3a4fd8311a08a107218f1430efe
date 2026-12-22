@@ -1,0 +1,48 @@
+.githooks/README.md
+  h_1bd2a65caf2e0b 1-21
+.githooks/pre-commit
+  h_1bd2a65caf2e0b 1-3
+.github/workflows/stable_check.yml
+  h_1bd2a65caf2e0b 1-46
+.gitignore
+  h_1bd2a65caf2e0b 1-6
+AGENTS.md
+  h_1bd2a65caf2e0b 1-53
+LICENSE
+  h_1bd2a65caf2e0b 1-202
+README.mbt.md
+  h_1bd2a65caf2e0b 1
+README.md
+  h_1bd2a65caf2e0b 1
+cmd/main/main.mbt
+  h_1bd2a65caf2e0b 1-7
+cmd/main/moon.pkg
+  h_1bd2a65caf2e0b 1-5
+cmd/main/pkg.generated.mbti
+  h_1bd2a65caf2e0b 1-12
+moon.mod
+  h_1bd2a65caf2e0b 1-26
+moon.pkg
+  h_1bd2a65caf2e0b 1-3
+pkg.generated.mbti
+  h_1bd2a65caf2e0b 1-12
+sudoku.mbt
+  h_1bd2a65caf2e0b 1-347
+sudoku_steps.html
+  h_1bd2a65caf2e0b 1-585
+sudoku_test.mbt
+  h_1bd2a65caf2e0b 1-3
+sudoku_wbtest.mbt
+  h_1bd2a65caf2e0b 1-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.1",
+  "base_commit_sha": "80048a47d7e5d3a4fd8311a08a107218f1430efe",
+  "prompts": {},
+  "humans": {
+    "h_1bd2a65caf2e0b": {
+      "author": "he1pa <zz307326@antgroup.com>"
+    }
+  }
+}
