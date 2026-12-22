@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>grid1 数独求解过程</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #18212b;
+      --muted: #697582;
+      --line: #d7dee5;
+      --line-strong: #9aa8b5;
+      --panel: #ffffff;
+      --canvas: #eef3f6;
+      --accent: #0f766e;
+      --accent-soft: #d8f1ed;
+      --warm: #fff4d6;
+      --danger: #9f1239;
+      --mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+      --sans: "DM Sans", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--canvas);
+      font-family: var(--sans);
+    }
+
+    .page {
+      width: min(1180px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 32px 0 48px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: end;
+      gap: 24px;
+      margin-bottom: 22px;
+    }
+
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(26px, 4vw, 42px); letter-spacing: -0.04em; }
+    h2 { font-size: 16px; margin-bottom: 12px; }
+    .subtitle { color: var(--muted); margin-top: 8px; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(420px, 560px) minmax(300px, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: 0 12px 34px rgba(24, 33, 43, 0.07);
+    }
+
+    .board-panel { padding: 20px; }
+    .board {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      aspect-ratio: 1;
+      border: 2px solid var(--ink);
+      background: var(--ink);
+      gap: 1px;
+    }
+
+    .cell {
+      min-width: 0;
+      min-height: 0;
+      display: grid;
+      place-items: center;
+      position: relative;
+      background: #fbfcfd;
+      font-family: var(--mono);
+    }
+
+    .cell:nth-child(3n) { border-right: 2px solid var(--line-strong); }
+    .cell:nth-child(9n) { border-right: 0; }
+    .cell:nth-child(n+19):nth-child(-n+27),
+    .cell:nth-child(n+46):nth-child(-n+54) { border-bottom: 2px solid var(--line-strong); }
+
+    .cell.given { background: var(--warm); }
+    .cell.solved { background: var(--accent-soft); }
+    .cell.contradiction { background: #ffe4e6; color: var(--danger); }
+
+    .digit {
+      font-size: clamp(24px, 5vw, 39px);
+      line-height: 1;
+      font-weight: 600;
+    }
+
+    .candidates {
+      width: 86%;
+      height: 86%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      align-items: center;
+      justify-items: center;
+      color: var(--muted);
+      font-size: clamp(8px, 1.5vw, 13px);
+      line-height: 1;
+    }
+
+    .candidate.active { color: var(--ink); font-weight: 600; }
+    .candidate.empty { visibility: hidden; }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px 18px;
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 14px;
+    }
+
+    .legend span { display: inline-flex; align-items: center; gap: 7px; }
+    .swatch { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--line); }
+    .swatch.given { background: var(--warm); }
+    .swatch.solved { background: var(--accent-soft); }
+
+    .control-panel { padding: 20px; }
+    .step-title { font-size: 20px; line-height: 1.35; margin-bottom: 8px; }
+    .step-detail { color: var(--muted); line-height: 1.6; min-height: 52px; }
+    .badge {
+      display: inline-flex;
+      padding: 5px 9px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: auto auto 1fr auto;
+      gap: 8px;
+      align-items: center;
+      margin-top: 18px;
+    }
+
+    button {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 9px 12px;
+      background: #fff;
+      color: var(--ink);
+      font: inherit;
+      cursor: pointer;
+    }
+
+    button:hover { border-color: var(--accent); color: var(--accent); }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 18px;
+    }
+
+    .stat {
+      padding: 11px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fafcfd;
+    }
+
+    .stat strong { display: block; font-family: var(--mono); font-size: 20px; }
+    .stat span { color: var(--muted); font-size: 12px; }
+
+    .history-panel { margin-top: 18px; padding: 20px; }
+    .history {
+      max-height: 330px;
+      overflow: auto;
+      display: grid;
+      gap: 5px;
+    }
+
+    .history-item {
+      display: grid;
+      grid-template-columns: 54px 100px 1fr;
+      gap: 8px;
+      align-items: baseline;
+      padding: 7px 9px;
+      border-radius: 8px;
+      color: var(--muted);
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .history-item:hover { background: #f1f6f8; }
+    .history-item.active { background: var(--accent-soft); color: var(--ink); }
+    .history-step, .history-kind { font-family: var(--mono); }
+    .history-kind { color: var(--accent); }
+
+    .note {
+      margin-top: 18px;
+      padding: 14px 16px;
+      background: #f8fafb;
+      border-left: 3px solid var(--accent);
+      color: var(--muted);
+      line-height: 1.65;
+      font-size: 13px;
+    }
+
+    @media (max-width: 860px) {
+      .layout { grid-template-columns: 1fr; }
+      .board-panel { max-width: 620px; margin: 0 auto; width: 100%; }
+    }
+
+    @media (max-width: 520px) {
+      .page { width: min(100% - 18px, 480px); padding-top: 18px; }
+      header { display: block; }
+      .controls { grid-template-columns: 1fr 1fr; }
+      .controls input { grid-column: 1 / -1; grid-row: 2; }
+      .controls button:last-child { grid-column: 1 / -1; }
+      .stats { grid-template-columns: 1fr; }
+      .history-item { grid-template-columns: 48px 86px 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header>
+      <div>
+        <h1>grid1 数独求解过程</h1>
+        <p class="subtitle">逐步观察 assign、eliminate、约束传播和搜索回溯</p>
+      </div>
+    </header>
+
+    <section class="layout">
+      <div class="panel board-panel">
+        <div id="board" class="board" aria-label="数独棋盘"></div>
+        <div class="legend">
+          <span><i class="swatch given"></i>题目给定</span>
+          <span><i class="swatch solved"></i>推导确定</span>
+          <span>小数字表示候选集合</span>
+        </div>
+      </div>
+
+      <div>
+        <section class="panel control-panel">
+          <div id="kind" class="badge">开始</div>
+          <h2 id="step-title" class="step-title">初始化候选集合</h2>
+          <p id="step-detail" class="step-detail"></p>
+
+          <div class="controls">
+            <button id="previous">上一步</button>
+            <button id="next" class="primary">下一步</button>
+            <input id="progress" type="range" min="0" value="0" aria-label="步骤进度">
+            <button id="play">自动播放</button>
+          </div>
+
+          <div class="stats">
+            <div class="stat"><strong id="step-count">1 / 1</strong><span>当前步骤</span></div>
+            <div class="stat"><strong id="solved-count">0</strong><span>已确定格子</span></div>
+            <div class="stat"><strong id="candidate-count">729</strong><span>候选数字总数</span></div>
+          </div>
+
+          <div class="note">
+            每一步都保存了当前候选集合。点击历史记录可以直接跳转到某个状态。搜索分支使用复制后的网格，因此回溯时不会修改已经保存的状态。
+          </div>
+        </section>
+
+        <section class="panel history-panel">
+          <h2>步骤记录</h2>
+          <div id="history" class="history"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const rows = "ABCDEFGHI";
+    const cols = "123456789";
+    const digits = "123456789";
+    const grid1 = [
+      "4 . .   . . .   8 . 5",
+      ". 3 .   . . .   . . .",
+      ". . .   7 . .   . . .",
+      "",
+      ". 2 .   . . .   . 6 .",
+      ". . .   . 8 .   4 . .",
+      ". . .   . 1 .   . . .",
+      "",
+      ". . .   6 . 3   . 7 .",
+      "5 . .   2 . .   . . .",
+      "1 . 4   . . .   . . .",
+    ].join("\n");
+    const inputCells = [...grid1].filter(character =>
+      character === "." || character === "0" ||
+      (character >= "1" && character <= "9")
+    );
+
+    const squares = [];
+    for (const row of rows) {
+      for (const col of cols) squares.push(row + col);
+    }
+
+    const units = Object.fromEntries(squares.map(square => [square, []]));
+    const peers = Object.fromEntries(squares.map(square => [square, new Set()]));
+
+    function sameRowBlock(a, b) {
+      return Math.floor((a.charCodeAt(0) - 65) / 3) === Math.floor((b.charCodeAt(0) - 65) / 3);
+    }
+
+    function sameColumnBlock(a, b) {
+      return Math.floor((a.charCodeAt(1) - 49) / 3) === Math.floor((b.charCodeAt(1) - 49) / 3);
+    }
+
+    for (const square of squares) {
+      const row = square[0];
+      const col = square[1];
+      const rowUnit = new Set(squares.filter(candidate => candidate[0] === row));
+      const columnUnit = new Set(squares.filter(candidate => candidate[1] === col));
+      const blockUnit = new Set(squares.filter(candidate =>
+        sameRowBlock(candidate, square) && sameColumnBlock(candidate, square)
+      ));
+      units[square] = [rowUnit, columnUnit, blockUnit];
+      peers[square] = new Set([...rowUnit, ...columnUnit, ...blockUnit]);
+      peers[square].delete(square);
+    }
+
+    function newValues() {
+      return Object.fromEntries(squares.map(square => [square, new Set(digits)]));
+    }
+
+    function cloneValues(values) {
+      return Object.fromEntries(squares.map(square => [square, new Set(values[square])]));
+    }
+
+    function solvedCount(values) {
+      return squares.filter(square => values[square].size === 1).length;
+    }
+
+    function candidateCount(values) {
+      return squares.reduce((sum, square) => sum + values[square].size, 0);
+    }
+
+    const trace = [];
+    let eventId = 0;
+    let stats = { eliminate: 0, assign: 0, branch: 0, contradiction: 0 };
+
+    function record(kind, title, detail, values) {
+      trace.push({
+        id: eventId++,
+        kind,
+        title,
+        detail,
+        values: cloneValues(values),
+        stats: { ...stats },
+      });
+    }
+
+    function assign(values, key, value, source) {
+      stats.assign += 1;
+      const otherValues = [...values[key]].filter(candidate => candidate !== value);
+      for (const otherValue of otherValues) {
+        if (!eliminate(values, key, otherValue, source || `assign ${key} = ${value}`)) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    function eliminate(values, key, value, source) {
+      if (!values[key].has(value)) return true;
+      values[key].delete(value);
+      stats.eliminate += 1;
+      record(
+        "eliminate",
+        `从 ${key} 删除候选 ${value}`,
+        source || `${key} 的候选集合发生变化`,
+        values,
+      );
+
+      if (values[key].size === 0) {
+        stats.contradiction += 1;
+        record("contradiction", "产生矛盾", `${key} 已经没有候选数字`, values);
+        return false;
+      }
+
+      if (values[key].size === 1) {
+        const remaining = [...values[key]][0];
+        record("propagate", `${key} 确定为 ${remaining}`, `向 ${peers[key].size} 个 peers 传播 ${remaining}`, values);
+        for (const peer of peers[key]) {
+          if (!eliminate(values, peer, remaining, `${key} 已确定为 ${remaining}`)) return false;
+        }
+      }
+
+      for (const unit of units[key]) {
+        const places = [...unit].filter(square => values[square].has(value));
+        if (places.length === 0) {
+          stats.contradiction += 1;
+          record("contradiction", "产生矛盾", `数字 ${value} 在这个单位中没有可用位置`, values);
+          return false;
+        }
+        if (places.length === 1) {
+          const onlySquare = places[0];
+          record("unique", `数字 ${value} 只能放在 ${onlySquare}`, `在 ${unitName(unit, onlySquare)} 中找到唯一位置`, values);
+          if (!assign(values, onlySquare, value, `唯一位置推导出 ${onlySquare} = ${value}`)) return false;
+        }
+      }
+      return true;
+    }
+
+    function unitName(unit, square) {
+      const members = [...unit];
+      if (members.every(candidate => candidate[0] === square[0])) return `第 ${square[0]} 行`;
+      if (members.every(candidate => candidate[1] === square[1])) return `第 ${square[1]} 列`;
+      return `${square[0]}${square[1]} 所在的 3×3 宫`;
+    }
+
+    function parse(input) {
+      const values = newValues();
+      const keys = squares;
+      let index = 0;
+      record("start", "初始化候选集合", "81 个格子都从 1 到 9 开始", values);
+      for (const character of input) {
+        if (character === "." || character === "0" || (character >= "1" && character <= "9")) {
+          if (character !== "." && character !== "0") {
+            record("assign", `读取题目数字 ${keys[index]} = ${character}`, "将题目给定数字写入网格", values);
+            if (!assign(values, keys[index], character, `题目给定 ${keys[index]} = ${character}`)) return null;
+          }
+          index += 1;
+        }
+      }
+      return index === keys.length ? values : null;
+    }
+
+    function search(values, depth = 0) {
+      const unresolved = squares.filter(square => values[square].size > 1);
+      if (unresolved.length === 0) {
+        record("solution", "找到完整解", "所有格子都只剩一个候选数字", values);
+        return values;
+      }
+
+      const square = unresolved.reduce((best, candidate) =>
+        values[candidate].size < values[best].size ? candidate : best,
+      unresolved[0]);
+
+      for (const value of [...values[square]]) {
+        stats.branch += 1;
+        const next = cloneValues(values);
+        record("branch", `尝试 ${square} = ${value}`, `第 ${depth + 1} 层搜索，复制当前网格后尝试一个候选`, next);
+        if (assign(next, square, value, `搜索分支尝试 ${square} = ${value}`)) {
+          const result = search(next, depth + 1);
+          if (result) return result;
+        }
+        record("backtrack", `回溯 ${square} = ${value}`, "这个搜索分支无法完成数独，返回上一个状态", values);
+      }
+      return null;
+    }
+
+    const initial = parse(grid1);
+    if (initial) search(initial);
+
+    const board = document.getElementById("board");
+    const history = document.getElementById("history");
+    const kindElement = document.getElementById("kind");
+    const titleElement = document.getElementById("step-title");
+    const detailElement = document.getElementById("step-detail");
+    const progress = document.getElementById("progress");
+    const previous = document.getElementById("previous");
+    const next = document.getElementById("next");
+    const play = document.getElementById("play");
+    const stepCount = document.getElementById("step-count");
+    const solvedCountElement = document.getElementById("solved-count");
+    const candidateCountElement = document.getElementById("candidate-count");
+    let current = 0;
+    let timer = null;
+
+    function renderBoard(values) {
+      board.replaceChildren();
+      squares.forEach((square, index) => {
+        const cell = document.createElement("div");
+        cell.className = "cell";
+        const candidates = [...values[square]].sort();
+        const given = inputCells[index] >= "1" && inputCells[index] <= "9";
+        if (given) cell.classList.add("given");
+        if (candidates.length === 0) cell.classList.add("contradiction");
+        if (candidates.length === 1 && !given) cell.classList.add("solved");
+
+        if (candidates.length === 1) {
+          const digit = document.createElement("span");
+          digit.className = "digit";
+          digit.textContent = candidates[0];
+          cell.appendChild(digit);
+        } else {
+          const candidateGrid = document.createElement("div");
+          candidateGrid.className = "candidates";
+          for (const digit of digits) {
+            const item = document.createElement("span");
+            item.className = `candidate ${candidates.includes(digit) ? "active" : "empty"}`;
+            item.textContent = digit;
+            candidateGrid.appendChild(item);
+          }
+          cell.appendChild(candidateGrid);
+        }
+        cell.title = `${square} 候选 ${candidates.join(", ") || "无"}`;
+        board.appendChild(cell);
+      });
+    }
+
+    function renderHistory() {
+      history.replaceChildren();
+      const start = Math.max(0, current - 7);
+      const end = Math.min(trace.length, current + 8);
+      for (let index = start; index < end; index += 1) {
+        const event = trace[index];
+        const item = document.createElement("div");
+        item.className = `history-item ${index === current ? "active" : ""}`;
+        item.innerHTML = `<span class="history-step">${index + 1}</span><span class="history-kind">${event.kind}</span><span>${event.title}</span>`;
+        item.addEventListener("click", () => {
+          current = index;
+          render();
+        });
+        history.appendChild(item);
+      }
+    }
+
+    function render() {
+      const event = trace[current];
+      renderBoard(event.values);
+      kindElement.textContent = event.kind;
+      titleElement.textContent = event.title;
+      detailElement.textContent = event.detail;
+      stepCount.textContent = `${current + 1} / ${trace.length}`;
+      solvedCountElement.textContent = solvedCount(event.values);
+      candidateCountElement.textContent = candidateCount(event.values);
+      progress.max = Math.max(0, trace.length - 1);
+      progress.value = current;
+      previous.disabled = current === 0;
+      next.disabled = current === trace.length - 1;
+      renderHistory();
+    }
+
+    function move(delta) {
+      current = Math.max(0, Math.min(trace.length - 1, current + delta));
+      render();
+    }
+
+    previous.addEventListener("click", () => move(-1));
+    next.addEventListener("click", () => move(1));
+    progress.addEventListener("input", event => {
+      current = Number(event.target.value);
+      render();
+    });
+    play.addEventListener("click", () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+        play.textContent = "自动播放";
+        return;
+      }
+      play.textContent = "暂停播放";
+      timer = setInterval(() => {
+        if (current >= trace.length - 1) {
+          clearInterval(timer);
+          timer = null;
+          play.textContent = "自动播放";
+          return;
+        }
+        move(1);
+      }, 260);
+    });
+
+    render();
+  </script>
+</body>
+</html>
